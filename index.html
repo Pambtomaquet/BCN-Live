@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>BCN Live</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body, html { height: 100%; background: #0f172a; color: #f8fafc; overflow: hidden; }
+    #map { width: 100%; height: 100%; z-index: 1; }
+
+    .top-bar {
+      position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1000;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      pointer-events: none;
+    }
+    .pill {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 999px;
+      padding: 7px 12px; font-size: 12px; color: #e2e8f0;
+    }
+
+    .panel {
+      position: absolute; bottom: 14px; left: 12px; right: 12px; z-index: 1000;
+      background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 16px;
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .info-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .temp { font-size: 24px; font-weight: 700; color: #38bdf8; }
+    .controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    button {
+      padding: 9px 6px; border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 10px; background: #1e293b; color: #f8fafc;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    button.active { background: #0284c7; border-color: #38bdf8; }
+    .timeline { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #94a3b8; }
+    .timeline input { flex: 1; accent-color: #38bdf8; }
+    .temp-tip {
+      background: transparent !important; border: none !important; box-shadow: none !important;
+      color: #fff; font-weight: 700; font-size: 11px; text-shadow: 0 1px 3px #000;
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div class="pill" id="radar-time">Radar: --:--</div>
+    <button class="pill" id="btn-gps">Mi sitio</button>
+  </div>
+
+  <div id="map"></div>
+
+  <div class="panel">
+    <div class="info-row">
+      <div>
+        <div id="loc-name" style="font-weight:700; font-size:14px;">Port de Barcelona</div>
+        <div id="weather-detail" style="font-size:12px; color:#94a3b8;">Toca el mapa para consultar</div>
+      </div>
+      <div class="temp" id="temp-val">--°C</div>
+    </div>
+
+    <div class="timeline">
+      <button id="btn-play" style="padding:5px 10px; font-size:11px;">▶</button>
+      <input type="range" id="radar-slider" min="0" max="0" value="0" />
+    </div>
+
+    <div class="controls">
+      <button id="btn-radar" class="active">Lluvia</button>
+      <button id="btn-heat">Calor</button>
+      <button id="btn-ships" class="active">Barcos</button>
+      <button id="btn-refresh">Sync</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // CONFIGURA AQUÍ TU PUENTE AIS OPCIONAL (Cloudflare Worker / JSON)
+    const AIS_PROXY_URL = ""; // Ej: "https://tu-worker.workers.dev/ships"
+
+    const map = L.map('map', { zoomControl: false }).setView([41.35, 2.17], 11);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      maxZoom: 18
+    }).addTo(map);
+
+    let radarFrames = [];
+    let radarHost = "";
+    let radarLayer = null;
+    let playTimer = null;
+
+    const heatLayer = L.layerGroup();
+    const shipsLayer = L.layerGroup().addTo(map);
+
+    function setRadarFrame(idx) {
+      if (!radarFrames.length) return;
+      const clamped = Math.max(0, Math.min(idx, radarFrames.length - 1));
+      document.getElementById('radar-slider').value = clamped;
+      const frame = radarFrames[clamped];
+      const date = new Date(frame.time * 1000);
+      document.getElementById('radar-time').textContent =
+        `Radar: ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+
+      if (radarLayer) map.removeLayer(radarLayer);
+      radarLayer = L.tileLayer(`${radarHost}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`, {
+        opacity: 0.65,
+        zIndex: 10
+      }).addTo(map);
+    }
+
+    async function loadRadar() {
+      try {
+        const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+        const data = await res.json();
+        radarHost = data.host;
+        radarFrames = [...data.radar.past, ...(data.radar.nowcast || [])];
+        const slider = document.getElementById('radar-slider');
+        slider.max = Math.max(0, radarFrames.length - 1);
+        setRadarFrame(data.radar.past.length - 1);
+      } catch (e) {
+        document.getElementById('radar-time').textContent = "Radar no disponible";
+      }
+    }
+
+    async function loadWeather(lat, lon, label = "Punto seleccionado") {
+      document.getElementById('loc-name').textContent = label;
+      document.getElementById('weather-detail').textContent = "Consultando...";
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,precipitation,wind_speed_10m&timezone=auto`;
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        const c = data.current;
+        document.getElementById('temp-val').textContent = `${Math.round(c.temperature_2m)}°C`;
+        document.getElementById('weather-detail').textContent =
+          `Lluvia: ${c.precipitation} mm · Viento: ${c.wind_speed_10m} km/h`;
+      } catch (e) {
+        document.getElementById('weather-detail').textContent = "Error al cargar clima";
+      }
+    }
+
+    async function loadHeatZones(force = false) {
+      const CACHE_KEY = 'bcn_heat_cache_v1';
+      const TTL = 15 * 60 * 1000;
+      const points = [
+        [41.30, 2.05], [41.30, 2.15], [41.30, 2.25],
+        [41.35, 2.05], [41.35, 2.15], [41.35, 2.25],
+        [41.40, 2.05], [41.40, 2.15], [41.40, 2.25],
+        [41.48, 2.08], [41.48, 2.16], [41.48, 2.24]
+      ];
+
+      let items = null;
+      if (!force) {
+        const raw = localStorage.getItem(CACHE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Date.now() - parsed.ts < TTL) items = parsed.data;
+        }
+      }
+
+      if (!items) {
+        const lats = points.map(p => p[0]).join(',');
+        const lons = points.map(p => p[1]).join(',');
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m`;
+        const res = await fetch(url);
+        const data = await res.json();
+        items = Array.isArray(data) ? data : [data];
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: items }));
+      }
+
+      heatLayer.clearLayers();
+      items.forEach((item, i) => {
+        if (!points[i] || !item.current) return;
+        const temp = item.current.temperature_2m;
+        const color = temp >= 28 ? '#ef4444' : temp >= 22 ? '#f97316' : temp >= 15 ? '#eab308' : '#38bdf8';
+        L.circleMarker(points[i], {
+          radius: 26, fillColor: color, color, weight: 1, fillOpacity: 0.35
+        })
+          .bindTooltip(`${Math.round(temp)}°`, { permanent: true, direction: 'center', className: 'temp-tip' })
+          .addTo(heatLayer);
+      });
+    }
+
+    function renderShips(ships) {
+      shipsLayer.clearLayers();
+      ships.forEach(s => {
+        const icon = L.divIcon({
+          className: '',
+          html: `<div style="transform: rotate(${s.heading || 0}deg); color:#38bdf8; font-size:18px; text-shadow:0 0 6px #000;">▲</div>`,
+          iconSize: [20, 20], iconAnchor: [10, 10]
+        });
+        L.marker([s.lat, s.lon], { icon })
+          .bindPopup(`<b>${s.name}</b><br>Tipo: ${s.type || 'AIS'}<br>Vel: ${s.speed ?? '-'} kn<br>Rumbo: ${s.heading ?? '-'}°`)
+          .addTo(shipsLayer);
+      });
+    }
+
+    async function loadShips() {
+      const fallback = [
+        { name: "FERRY BALEAR (Demo)", type: "Pasajeros", lat: 41.335, lon: 2.185, speed: 14.2, heading: 135 },
+        { name: "CONTAINER BCN (Demo)", type: "Carga", lat: 41.310, lon: 2.160, speed: 8.5, heading: 45 }
+      ];
+      if (!AIS_PROXY_URL) return renderShips(fallback);
+      try {
+        const res = await fetch(AIS_PROXY_URL);
+        const ships = await res.json();
+        renderShips(Array.isArray(ships) && ships.length ? ships : fallback);
+      } catch (e) {
+        renderShips(fallback);
+      }
+    }
+
+    map.on('click', (e) => loadWeather(e.latlng.lat.toFixed(4), e.latlng.lng.toFixed(4)));
+
+    document.getElementById('radar-slider').addEventListener('input', (e) => {
+      setRadarFrame(Number(e.target.value));
+    });
+
+    document.getElementById('btn-play').addEventListener('click', function() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+        this.textContent = '▶';
+        return;
+      }
+      this.textContent = '❚❚';
+      playTimer = setInterval(() => {
+        const slider = document.getElementById('radar-slider');
+        const next = (Number(slider.value) + 1) % Math.max(1, radarFrames.length);
+        setRadarFrame(next);
+      }, 650);
+    });
+
+    document.getElementById('btn-gps').addEventListener('click', () => {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const { latitude: lat, longitude: lon } = pos.coords;
+        map.setView([lat, lon], 13);
+        loadWeather(lat.toFixed(4), lon.toFixed(4), "Mi ubicación");
+      });
+    });
+
+    document.getElementById('btn-radar').addEventListener('click', function() {
+      this.classList.toggle('active');
+      if (this.classList.contains('active')) setRadarFrame(Number(document.getElementById('radar-slider').value));
+      else if (radarLayer) map.removeLayer(radarLayer);
+    });
+
+    document.getElementById('btn-heat').addEventListener('click', async function() {
+      this.classList.toggle('active');
+      if (this.classList.contains('active')) {
+        await loadHeatZones(false);
+        heatLayer.addTo(map);
+      } else {
+        map.removeLayer(heatLayer);
+      }
+    });
+
+    document.getElementById('btn-ships').addEventListener('click', function() {
+      this.classList.toggle('active');
+      if (this.classList.contains('active')) shipsLayer.addTo(map);
+      else map.removeLayer(shipsLayer);
+    });
+
+    document.getElementById('btn-refresh').addEventListener('click', async () => {
+      await Promise.all([
+        loadRadar(),
+        loadShips(),
+        document.getElementById('btn-heat').classList.contains('active') ? loadHeatZones(true) : Promise.resolve()
+      ]);
+    });
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    loadWeather(41.35, 2.17, "Port de Barcelona");
+    loadRadar();
+    loadShips();
+  </script>
+</body>
+</html>
