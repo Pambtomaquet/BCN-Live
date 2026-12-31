@@ -10,92 +10,117 @@
   <style>
     :root {
       --bg: #050b14;
-      --surface: rgba(7, 15, 28, 0.88);
-      --border: rgba(148, 163, 184, 0.22);
+      --surface: rgba(7, 15, 28, 0.9);
+      --border: rgba(148, 163, 184, 0.24);
       --text: #f8fafc;
       --muted: #94a3b8;
-      --accent: #38bdf8;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
     html, body { height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
     #map { width: 100%; height: 100%; z-index: 1; }
 
-    /* Barra superior mínima */
+    /* Barra superior */
     .top-bar {
-      position: absolute; top: 14px; left: 14px; right: 14px; z-index: 1000;
-      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1000;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
       pointer-events: none;
     }
+    .quick-spots { display: flex; gap: 6px; overflow-x: auto; pointer-events: auto; }
     .chip {
       pointer-events: auto;
       background: var(--surface);
       backdrop-filter: blur(14px);
       border: 1px solid var(--border);
       border-radius: 999px;
-      padding: 8px 14px;
-      font-size: 12px;
-      font-weight: 600;
+      padding: 7px 12px;
+      font-size: 11.5px;
+      font-weight: 700;
       color: var(--text);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      white-space: nowrap;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
       cursor: pointer;
     }
+    .chip.active {
+      border-color: #7dd3fc;
+      background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+    }
     .chip.gps {
-      background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
-      border-color: rgba(186, 230, 253, 0.45);
+      background: linear-gradient(135deg, #10b981 0%, #0284c7 100%);
+      border-color: rgba(167, 243, 208, 0.55);
     }
 
-    /* Dock inferior limpio */
+    /* Controles de zoom discretos a la derecha */
+    .zoom-stack {
+      position: absolute; right: 12px; top: 62px; z-index: 1000;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .zoom-btn {
+      width: 38px; height: 38px; border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface); color: var(--text);
+      font-size: 18px; font-weight: 700; cursor: pointer;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.45);
+    }
+
+    /* Etiquetas de temperatura y viento en mapa */
+    .temp-badge {
+      padding: 3px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #fff;
+      border: 1.5px solid rgba(255,255,255,0.75);
+      box-shadow: 0 3px 10px rgba(0,0,0,0.65);
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+    }
+    .wind-arrow {
+      width: 32px; height: 32px;
+      display: flex; align-items: center; justify-content: center;
+      transform: translate(-50%, -50%);
+      filter: drop-shadow(0 2px 5px rgba(0,0,0,0.9));
+    }
+    .wind-tag {
+      position: absolute; bottom: -11px;
+      font-size: 9.5px; font-weight: 800;
+      color: #f8fafc; background: rgba(5, 11, 20, 0.85);
+      padding: 1px 4px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.22);
+      white-space: nowrap;
+    }
+
+    /* Dock inferior */
     .dock {
-      position: absolute; bottom: 14px; left: 14px; right: 14px; z-index: 1000;
+      position: absolute; bottom: 12px; left: 12px; right: 12px; z-index: 1000;
       background: var(--surface);
       backdrop-filter: blur(16px);
       border: 1px solid var(--border);
       border-radius: 22px;
-      padding: 14px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
+      padding: 13px 15px;
+      display: flex; flex-direction: column; gap: 10px;
       box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
     }
-
-    .weather-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
-    }
-    .place { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; }
-    .meta {
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: 4px;
-      white-space: pre-line;
-      line-height: 1.45;
-    }
+    .weather-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .place { font-size: 15px; font-weight: 800; letter-spacing: -0.2px; }
+    .meta { font-size: 12px; color: var(--muted); margin-top: 3px; white-space: pre-line; line-height: 1.4; }
     .temp-wrap { text-align: right; }
     .temp {
-      font-size: 30px;
-      font-weight: 800;
-      line-height: 1;
+      font-size: 31px; font-weight: 900; line-height: 1;
       background: linear-gradient(180deg, #ffffff 0%, #7dd3fc 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
-    .sky { font-size: 12px; font-weight: 600; color: #e2e8f0; margin-top: 4px; }
+    .sky { font-size: 12px; font-weight: 700; color: #e2e8f0; margin-top: 3px; }
 
-    /* Leyenda de calor solo cuando está activa */
     .legend { display: none; align-items: center; gap: 8px; font-size: 10px; color: var(--muted); }
     .legend.show { display: flex; }
     .legend-bar {
-      flex: 1; height: 6px; border-radius: 999px;
-      background: linear-gradient(90deg, #0ea5e9 0%, #22c55e 36%, #facc15 68%, #ef4444 100%);
+      flex: 1; height: 7px; border-radius: 999px;
+      background: linear-gradient(90deg, #0284c7 0%, #22c55e 36%, #facc15 68%, #ef4444 100%);
     }
 
-    /* Timeline del radar solo visible al activar Lluvia */
-    .timeline { display: none; align-items: center; gap: 10px; font-size: 11px; color: var(--muted); }
+    .timeline { display: none; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
     .timeline.show { display: flex; }
-    .timeline input { flex: 1; accent-color: var(--accent); }
+    .timeline input { flex: 1; accent-color: #38bdf8; }
     .play-btn {
       width: 34px; height: 30px; border-radius: 10px;
       border: 1px solid var(--border);
@@ -103,115 +128,54 @@
       color: var(--text); font-weight: 700; cursor: pointer;
     }
 
-    /* Botones principales con contraste y degradados */
     .actions { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
     .btn {
-      position: relative;
-      padding: 10px 4px;
-      border-radius: 13px;
+      padding: 10px 4px; border-radius: 13px;
       border: 1px solid rgba(255, 255, 255, 0.14);
-      background: linear-gradient(180deg, rgba(30, 41, 59, 0.95) 0%, rgba(15, 23, 42, 0.98) 100%);
-      color: #cbd5e1;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.1px;
-      cursor: pointer;
-      transition: transform 0.12s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.96) 0%, rgba(15, 23, 42, 0.99) 100%);
+      color: #cbd5e1; font-size: 11px; font-weight: 700; cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.18s ease;
     }
-    .btn:active { transform: scale(0.97); }
+    .btn:active { transform: scale(0.96); }
 
-    .btn[data-mode="radar"].active {
-      color: #fff;
-      border-color: rgba(125, 211, 252, 0.7);
-      background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
-      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.45);
-    }
-    .btn[data-mode="heat"].active {
-      color: #fff;
-      border-color: rgba(253, 186, 116, 0.75);
+    .btn[data-mode="temp"].active {
+      color: #fff; border-color: rgba(254, 215, 170, 0.8);
       background: linear-gradient(135deg, #f97316 0%, #dc2626 100%);
       box-shadow: 0 6px 18px rgba(234, 88, 12, 0.45);
     }
-    .btn[data-mode="ships"].active {
-      color: #04131f;
-      border-color: rgba(153, 246, 228, 0.85);
+    .btn[data-mode="wind"].active {
+      color: #04131f; border-color: rgba(153, 246, 228, 0.9);
       background: linear-gradient(135deg, #2dd4bf 0%, #38bdf8 100%);
       box-shadow: 0 6px 18px rgba(45, 212, 191, 0.4);
     }
-    .btn[data-mode="port"].active {
-      color: #fff;
-      border-color: rgba(103, 232, 249, 0.75);
-      background: linear-gradient(135deg, #0891b2 0%, #0284c7 100%);
-      box-shadow: 0 6px 18px rgba(8, 145, 178, 0.45);
-    }
-    .btn[data-mode="sync"]:active, .btn[data-mode="sync"].busy {
-      color: #fff;
-      border-color: rgba(196, 181, 253, 0.65);
-      background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%);
-    }
-
-    /* Visor incrustado del Port de Barcelona */
-    .modal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      z-index: 2000;
-      background: rgba(2, 6, 14, 0.82);
-      backdrop-filter: blur(8px);
-      padding: 14px;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .modal.open { display: flex; }
-    .modal-card {
-      flex: 1;
-      background: #070f1c;
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-    .modal-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      padding: 10px 14px;
-      background: rgba(15, 23, 42, 0.96);
-      border-bottom: 1px solid var(--border);
-      font-size: 13px;
-      font-weight: 700;
-    }
-    .modal-actions { display: flex; gap: 8px; align-items: center; }
-    .modal-link, .modal-close {
-      padding: 6px 11px;
-      border-radius: 10px;
-      font-size: 12px;
-      font-weight: 700;
-      text-decoration: none;
-      border: 1px solid var(--border);
-      color: var(--text);
-      background: #1e293b;
-      cursor: pointer;
-    }
-    .modal-link {
+    .btn[data-mode="radar"].active {
+      color: #fff; border-color: rgba(125, 211, 252, 0.75);
       background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
-      border-color: transparent;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.45);
     }
-    .modal iframe {
-      flex: 1;
-      width: 100%;
-      height: 100%;
-      border: 0;
-      background: #050b14;
+    .btn[data-mode="port"] {
+      color: #fff; border-color: rgba(103, 232, 249, 0.55);
+      background: linear-gradient(135deg, #0e7490 0%, #1d4ed8 100%);
+    }
+    .btn[data-mode="sync"].busy {
+      color: #fff; border-color: rgba(196, 181, 253, 0.75);
+      background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%);
     }
   </style>
 </head>
 <body>
   <div class="top-bar">
-    <div class="chip" id="radar-time">Radar: apagado</div>
-    <button class="chip gps" id="btn-gps">Mi sitio</button>
+    <div class="quick-spots">
+      <button class="chip active" data-lat="41.345" data-lon="2.175" data-name="Port de Barcelona">Puerto BCN</button>
+      <button class="chip" data-lat="41.563" data-lon="2.008" data-name="Terrassa">Terrassa</button>
+      <button class="chip" data-lat="41.387" data-lon="2.170" data-name="BCN Centro">Centro</button>
+    </div>
+    <button class="chip gps" id="btn-gps">GPS</button>
+  </div>
+
+  <div class="zoom-stack">
+    <button class="zoom-btn" id="zoom-in" title="Acercar">+</button>
+    <button class="zoom-btn" id="zoom-out" title="Alejar">−</button>
   </div>
 
   <div id="map"></div>
@@ -228,10 +192,10 @@
       </div>
     </div>
 
-    <div class="legend" id="heat-legend">
-      <span>Frío</span>
+    <div class="legend" id="temp-legend">
+      <span>≤5°</span>
       <div class="legend-bar"></div>
-      <span>Calor</span>
+      <span>≥30°</span>
     </div>
 
     <div class="timeline" id="radar-timeline">
@@ -240,33 +204,20 @@
     </div>
 
     <div class="actions">
+      <button class="btn active" data-mode="temp" id="btn-temp">Temp</button>
+      <button class="btn active" data-mode="wind" id="btn-wind">Viento</button>
       <button class="btn" data-mode="radar" id="btn-radar">Lluvia</button>
-      <button class="btn" data-mode="heat" id="btn-heat">Calor</button>
-      <button class="btn active" data-mode="ships" id="btn-ships">Barcos</button>
-      <button class="btn" data-mode="port" id="btn-port">Puerto</button>
+      <button class="btn" data-mode="port" id="btn-port">AIS Web</button>
       <button class="btn" data-mode="sync" id="btn-refresh">Sync</button>
-    </div>
-  </div>
-
-  <div class="modal" id="port-modal" aria-hidden="true">
-    <div class="modal-card">
-      <div class="modal-bar">
-        <span>Port de Barcelona · Radar AIS</span>
-        <div class="modal-actions">
-          <a class="modal-link" id="port-external" href="https://www.vesselfinder.com/?zoom=12&lat=41.345&lon=2.175" target="_blank" rel="noopener">Abrir fuera</a>
-          <button class="modal-close" id="btn-close-port">Cerrar</button>
-        </div>
-      </div>
-      <iframe id="port-frame" title="Tráfico Port de Barcelona" loading="lazy"></iframe>
     </div>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
   <script>
-    const PORT_EMBED_URL = "https://www.vesselfinder.com/aismap?zoom=12&lat=41.345&lon=2.175&width=100%25&height=100%25&names=true";
+    const PORT_EXTERNAL_URL = "https://www.vesselfinder.com/?zoom=14&lat=41.355&lon=2.175";
 
-    const map = L.map('map', { zoomControl: false, minZoom: 3, maxZoom: 18 }).setView([41.345, 2.175], 12);
+    const map = L.map('map', { zoomControl: false, minZoom: 5, maxZoom: 18 }).setView([41.37, 2.13], 11);
 
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       attribution: 'Tiles &copy; Esri',
@@ -277,36 +228,179 @@
     labelsPane.style.zIndex = 350;
     labelsPane.style.pointerEvents = 'none';
     L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
-      pane: 'labels',
-      opacity: 0.72,
-      maxZoom: 18
+      pane: 'labels', opacity: 0.72, maxZoom: 18
     }).addTo(map);
 
     const radarPane = map.createPane('radar');
     radarPane.style.zIndex = 400;
     radarPane.style.pointerEvents = 'none';
 
+    const tempPane = map.createPane('tempOverlay');
+    tempPane.style.zIndex = 460;
+
+    const windPane = map.createPane('windOverlay');
+    windPane.style.zIndex = 480;
+
+    const tempBadgesLayer = L.layerGroup().addTo(map);
+    const windLayer = L.layerGroup().addTo(map);
+    let heatLayer = null;
+
     let radarFrames = [];
     let radarHost = "";
     let radarLayer = null;
     let playTimer = null;
-    let heatLayer = null;
-    const shipsLayer = L.layerGroup().addTo(map);
+    let clickMarker = null;
+
+    const GRID_POINTS = [
+      { name: "Garraf", lat: 41.26, lon: 1.94 },
+      { name: "Delta", lat: 41.29, lon: 2.09 },
+      { name: "Puerto", lat: 41.34, lon: 2.19 },
+      { name: "BCN", lat: 41.40, lon: 2.17 },
+      { name: "Badalona", lat: 41.45, lon: 2.26 },
+      { name: "Terrassa", lat: 41.56, lon: 2.01 },
+      { name: "Sabadell", lat: 41.55, lon: 2.11 },
+      { name: "Granollers", lat: 41.61, lon: 2.29 },
+      { name: "Costa N", lat: 41.52, lon: 2.42 }
+    ];
 
     const weatherLabels = {
-      0: "Despejado", 1: "Mayormente despejado", 2: "Poco nuboso", 3: "Nublado",
+      0: "Despejado", 1: "Casi despejado", 2: "Poco nuboso", 3: "Nublado",
       45: "Niebla", 48: "Niebla", 51: "Llovizna", 53: "Llovizna", 55: "Llovizna",
       61: "Lluvia", 63: "Lluvia", 65: "Lluvia fuerte", 80: "Chubascos", 81: "Chubascos", 95: "Tormenta"
     };
+
+    function tempColor(t) {
+      if (t <= 8) return "#0284c7";
+      if (t <= 14) return "#0ea5e9";
+      if (t <= 20) return "#16a34a";
+      if (t <= 26) return "#eab308";
+      return "#dc2626";
+    }
+
+    function windColor(kmh) {
+      if (kmh < 12) return "#38bdf8";
+      if (kmh < 25) return "#2dd4bf";
+      if (kmh < 40) return "#facc15";
+      return "#ef4444";
+    }
 
     function windDir(deg) {
       const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
       return dirs[Math.round((deg || 0) / 45) % 8];
     }
 
+    async function loadWeather(lat, lon, label = "Punto seleccionado") {
+      document.getElementById('loc-name').textContent = label;
+      document.getElementById('weather-detail').textContent = "Actualizando...";
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m&timezone=auto`;
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        const c = data.current;
+        const dir = windDir(c.wind_direction_10m);
+        document.getElementById('temp-val').textContent = `${Math.round(c.temperature_2m)}°`;
+        document.getElementById('sky-val').textContent = weatherLabels[c.weather_code] || "Variable";
+        document.getElementById('weather-detail').textContent =
+          `Sens. ${Math.round(c.apparent_temperature)}° · Hum. ${c.relative_humidity_2m}% · Lluvia ${c.precipitation} mm\nViento ${Math.round(c.wind_speed_10m)} km/h (${dir} ${Math.round(c.wind_direction_10m)}°)`;
+      } catch {
+        document.getElementById('weather-detail').textContent = "Sin datos de clima";
+      }
+    }
+
+    async function loadGridOverlays(force = false) {
+      const CACHE_KEY = 'bcn_grid_cache_v8';
+      const TTL = 15 * 60 * 1000;
+      let items = null;
+
+      if (!force) {
+        const raw = localStorage.getItem(CACHE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Date.now() - parsed.ts < TTL) items = parsed.data;
+        }
+      }
+
+      if (!items) {
+        const lats = GRID_POINTS.map(p => p.lat).join(',');
+        const lons = GRID_POINTS.map(p => p.lon).join(',');
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,wind_speed_10m,wind_direction_10m`);
+        const data = await res.json();
+        items = Array.isArray(data) ? data : [data];
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: items }));
+      }
+
+      tempBadgesLayer.clearLayers();
+      windLayer.clearLayers();
+      const heatData = [];
+
+      items.forEach((item, i) => {
+        const pt = GRID_POINTS[i];
+        const c = item?.current;
+        if (!pt || !c) return;
+
+        const t = c.temperature_2m;
+        const speed = c.wind_speed_10m ?? 0;
+        const deg = c.wind_direction_10m ?? 0;
+        const norm = Math.max(0.15, Math.min(1, (t - 5) / 25));
+        heatData.push([pt.lat, pt.lon, norm]);
+
+        const badge = L.divIcon({
+          className: '',
+          html: `<div class="temp-badge" style="background:${tempColor(t)}">${Math.round(t)}°</div>`,
+          iconSize: [0, 0]
+        });
+        L.marker([pt.lat, pt.lon], { icon: badge, pane: 'tempOverlay', interactive: false }).addTo(tempBadgesLayer);
+
+        // Flecha apunta hacia donde sopla el viento (meteorológico + 180°)
+        const flowDeg = (deg + 180) % 360;
+        const wColor = windColor(speed);
+        const arrow = L.divIcon({
+          className: '',
+          html: `<div class="wind-arrow">
+            <svg width="24" height="24" viewBox="0 0 24 24" style="transform:rotate(${flowDeg}deg)">
+              <path d="M12 2L19 19L12 14.5L5 19L12 2Z" fill="${wColor}" stroke="#050b14" stroke-width="1.5" stroke-linejoin="round"/>
+            </svg>
+            <span class="wind-tag">${Math.round(speed)} km/h</span>
+          </div>`,
+          iconSize: [0, 0]
+        });
+        L.marker([pt.lat + 0.018, pt.lon + 0.025], { icon: arrow, pane: 'windOverlay', interactive: false }).addTo(windLayer);
+      });
+
+      if (heatLayer) map.removeLayer(heatLayer);
+      heatLayer = L.heatLayer(heatData, {
+        radius: 75,
+        blur: 50,
+        maxZoom: 12,
+        minOpacity: 0.42,
+        gradient: { 0.15: '#0284c7', 0.4: '#22c55e', 0.7: '#facc15', 1.0: '#ef4444' }
+      });
+
+      syncLayersVisibility();
+    }
+
+    function syncLayersVisibility() {
+      const showTemp = document.getElementById('btn-temp').classList.contains('active');
+      const showWind = document.getElementById('btn-wind').classList.contains('active');
+      document.getElementById('temp-legend').classList.toggle('show', showTemp);
+
+      if (showTemp) {
+        if (heatLayer && !map.hasLayer(heatLayer)) heatLayer.addTo(map);
+        if (!map.hasLayer(tempBadgesLayer)) tempBadgesLayer.addTo(map);
+      } else {
+        if (heatLayer && map.hasLayer(heatLayer)) map.removeLayer(heatLayer);
+        if (map.hasLayer(tempBadgesLayer)) map.removeLayer(tempBadgesLayer);
+      }
+
+      if (showWind) {
+        if (!map.hasLayer(windLayer)) windLayer.addTo(map);
+      } else if (map.hasLayer(windLayer)) {
+        map.removeLayer(windLayer);
+      }
+    }
+
     function setRadarFrame(idx) {
-      const active = document.getElementById('btn-radar').classList.contains('active');
-      if (!active || !radarFrames.length) return;
+      if (!document.getElementById('btn-radar').classList.contains('active') || !radarFrames.length) return;
       const clamped = Math.max(0, Math.min(idx, radarFrames.length - 1));
       document.getElementById('radar-slider').value = clamped;
       const frame = radarFrames[clamped];
@@ -315,10 +409,7 @@
 
       if (radarLayer) map.removeLayer(radarLayer);
       radarLayer = L.tileLayer(`${radarHost}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`, {
-        pane: 'radar',
-        opacity: 0.52,
-        maxNativeZoom: 7,
-        maxZoom: 18
+        pane: 'radar', opacity: 0.58, maxNativeZoom: 7, maxZoom: 18
       }).addTo(map);
     }
 
@@ -332,124 +423,28 @@
       setRadarFrame(data.radar.past.length - 1);
     }
 
-    async function loadWeather(lat, lon, label = "Punto seleccionado") {
-      document.getElementById('loc-name').textContent = label;
-      document.getElementById('weather-detail').textContent = "Actualizando...";
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m&timezone=auto`;
-      try {
-        const res = await fetch(url);
-        const data = await res.json();
-        const c = data.current;
-        document.getElementById('temp-val').textContent = `${Math.round(c.temperature_2m)}°`;
-        document.getElementById('sky-val').textContent = weatherLabels[c.weather_code] || "Variable";
-        document.getElementById('weather-detail').textContent =
-          `Sens. ${Math.round(c.apparent_temperature)}° · Hum. ${c.relative_humidity_2m}% · Lluvia ${c.precipitation} mm\nViento ${c.wind_speed_10m} km/h (${windDir(c.wind_direction_10m)} ${Math.round(c.wind_direction_10m)}°)`;
-      } catch {
-        document.getElementById('weather-detail').textContent = "Sin datos de clima";
-      }
-    }
-
-    async function loadHeatZones(force = false) {
-      const CACHE_KEY = 'bcn_heat_cache_v7';
-      const TTL = 15 * 60 * 1000;
-      const points = [
-        [41.29, 2.04], [41.29, 2.14], [41.29, 2.24],
-        [41.34, 2.06], [41.34, 2.16], [41.34, 2.26],
-        [41.39, 2.08], [41.39, 2.18], [41.39, 2.28],
-        [41.45, 2.10], [41.45, 2.20], [41.45, 2.30]
-      ];
-
-      let items = null;
-      if (!force) {
-        const raw = localStorage.getItem(CACHE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Date.now() - parsed.ts < TTL) items = parsed.data;
-        }
-      }
-
-      if (!items) {
-        const lats = points.map(p => p[0]).join(',');
-        const lons = points.map(p => p[1]).join(',');
-        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m`);
-        const data = await res.json();
-        items = Array.isArray(data) ? data : [data];
-        localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: items }));
-      }
-
-      const heatData = items.map((item, i) => {
-        const t = item?.current?.temperature_2m ?? 15;
-        return [points[i][0], points[i][1], Math.max(0.15, Math.min(1, (t - 5) / 28))];
-      });
-
-      if (heatLayer) map.removeLayer(heatLayer);
-      heatLayer = L.heatLayer(heatData, {
-        radius: 62,
-        blur: 44,
-        maxZoom: 13,
-        gradient: { 0.2: '#0ea5e9', 0.45: '#22c55e', 0.7: '#facc15', 1.0: '#ef4444' }
-      });
-      if (document.getElementById('btn-heat').classList.contains('active')) heatLayer.addTo(map);
-    }
-
-    function shipSvg(color = '#2dd4bf') {
-      return `<svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-        <path d="M12 2L19 20L12 16L5 20L12 2Z" fill="${color}" stroke="#050b14" stroke-width="1.6" stroke-linejoin="round"/>
-      </svg>`;
-    }
-
-    function renderDemoShips() {
-      const demo = [
-        { name: "FERRY BALEAR (Ref.)", type: "Pasajeros", lat: 41.342, lon: 2.192, speed: 14.2, heading: 135 },
-        { name: "CONTAINER BCN (Ref.)", type: "Carga", lat: 41.318, lon: 2.172, speed: 8.5, heading: 45 }
-      ];
-      shipsLayer.clearLayers();
-      demo.forEach(s => {
-        const color = s.type === 'Carga' ? '#fb923c' : '#2dd4bf';
-        const icon = L.divIcon({
-          className: '',
-          html: `<div style="transform: rotate(${s.heading}deg); filter: drop-shadow(0 2px 6px rgba(0,0,0,0.85));">${shipSvg(color)}</div>`,
-          iconSize: [26, 26],
-          iconAnchor: [13, 13]
-        });
-        L.marker([s.lat, s.lon], { icon })
-          .bindPopup(`<b>${s.name}</b><br>Usa <b>Puerto</b> para tráfico real`)
-          .addTo(shipsLayer);
-      });
-    }
-
-    function openPortModal() {
-      const modal = document.getElementById('port-modal');
-      const frame = document.getElementById('port-frame');
-      if (!frame.src) frame.src = PORT_EMBED_URL;
-      modal.classList.add('open');
-      modal.setAttribute('aria-hidden', 'false');
-      document.getElementById('btn-port').classList.add('active');
-    }
-
-    function closePortModal() {
-      const modal = document.getElementById('port-modal');
-      modal.classList.remove('open');
-      modal.setAttribute('aria-hidden', 'true');
-      document.getElementById('btn-port').classList.remove('active');
-    }
-
-    map.on('click', (e) => loadWeather(e.latlng.lat.toFixed(4), e.latlng.lng.toFixed(4)));
-    document.getElementById('radar-slider').addEventListener('input', (e) => setRadarFrame(Number(e.target.value)));
-
-    document.getElementById('btn-play').addEventListener('click', function() {
-      if (playTimer) {
-        clearInterval(playTimer);
-        playTimer = null;
-        this.textContent = '▶';
-        return;
-      }
-      this.textContent = '❚❚';
-      playTimer = setInterval(() => {
-        const slider = document.getElementById('radar-slider');
-        setRadarFrame((Number(slider.value) + 1) % Math.max(1, radarFrames.length));
-      }, 650);
+    map.on('click', (e) => {
+      const { lat, lng } = e.latlng;
+      if (clickMarker) map.removeLayer(clickMarker);
+      clickMarker = L.circleMarker([lat, lng], {
+        radius: 6, color: '#fff', weight: 2, fillColor: '#38bdf8', fillOpacity: 1
+      }).addTo(map);
+      loadWeather(lat.toFixed(4), lng.toFixed(4), `${lat.toFixed(2)}, ${lng.toFixed(2)}`);
     });
+
+    document.querySelectorAll('.quick-spots .chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.quick-spots .chip').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const lat = Number(btn.dataset.lat);
+        const lon = Number(btn.dataset.lon);
+        map.setView([lat, lon], 12);
+        loadWeather(lat, lon, btn.dataset.name);
+      });
+    });
+
+    document.getElementById('zoom-in').addEventListener('click', () => map.zoomIn());
+    document.getElementById('zoom-out').addEventListener('click', () => map.zoomOut());
 
     document.getElementById('btn-gps').addEventListener('click', () => {
       if (!navigator.geolocation) return;
@@ -458,6 +453,16 @@
         map.setView([lat, lon], 12);
         loadWeather(lat.toFixed(4), lon.toFixed(4), "Mi ubicación");
       });
+    });
+
+    document.getElementById('btn-temp').addEventListener('click', function() {
+      this.classList.toggle('active');
+      syncLayersVisibility();
+    });
+
+    document.getElementById('btn-wind').addEventListener('click', function() {
+      this.classList.toggle('active');
+      syncLayersVisibility();
     });
 
     document.getElementById('btn-radar').addEventListener('click', async function() {
@@ -474,32 +479,25 @@
       }
     });
 
-    document.getElementById('btn-heat').addEventListener('click', async function() {
-      this.classList.toggle('active');
-      const active = this.classList.contains('active');
-      document.getElementById('heat-legend').classList.toggle('show', active);
-      if (active) {
-        await loadHeatZones(false);
-        if (heatLayer) heatLayer.addTo(map);
-      } else if (heatLayer) {
-        map.removeLayer(heatLayer);
-      }
+    document.getElementById('btn-play').addEventListener('click', function() {
+      if (playTimer) { clearInterval(playTimer); playTimer = null; this.textContent = '▶'; return; }
+      this.textContent = '❚❚';
+      playTimer = setInterval(() => {
+        const slider = document.getElementById('radar-slider');
+        setRadarFrame((Number(slider.value) + 1) % Math.max(1, radarFrames.length));
+      }, 650);
     });
 
-    document.getElementById('btn-ships').addEventListener('click', function() {
-      this.classList.toggle('active');
-      if (this.classList.contains('active')) shipsLayer.addTo(map);
-      else map.removeLayer(shipsLayer);
-    });
+    document.getElementById('radar-slider').addEventListener('input', (e) => setRadarFrame(Number(e.target.value)));
 
-    document.getElementById('btn-port').addEventListener('click', openPortModal);
-    document.getElementById('btn-close-port').addEventListener('click', closePortModal);
+    document.getElementById('btn-port').addEventListener('click', () => {
+      window.open(PORT_EXTERNAL_URL, '_blank', 'noopener');
+    });
 
     document.getElementById('btn-refresh').addEventListener('click', async function() {
       this.classList.add('busy');
-      const tasks = [];
+      const tasks = [loadGridOverlays(true)];
       if (document.getElementById('btn-radar').classList.contains('active')) tasks.push(loadRadar());
-      if (document.getElementById('btn-heat').classList.contains('active')) tasks.push(loadHeatZones(true));
       await Promise.allSettled(tasks);
       this.classList.remove('busy');
     });
@@ -508,8 +506,8 @@
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
-    loadWeather(41.35, 2.17, "Port de Barcelona");
-    renderDemoShips();
+    loadWeather(41.345, 2.175, "Port de Barcelona");
+    loadGridOverlays(false);
   </script>
 </body>
 </html>
