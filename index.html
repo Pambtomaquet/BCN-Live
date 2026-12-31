@@ -19,20 +19,23 @@
     }
     .pill {
       pointer-events: auto;
-      background: rgba(7, 19, 31, 0.82); backdrop-filter: blur(10px);
+      background: rgba(7, 19, 31, 0.85); backdrop-filter: blur(10px);
       border: 1px solid rgba(255,255,255,0.16); border-radius: 999px;
       padding: 7px 12px; font-size: 12px; color: #e2e8f0; font-weight: 600;
     }
 
     .panel {
       position: absolute; bottom: 14px; left: 12px; right: 12px; z-index: 1000;
-      background: rgba(7, 19, 31, 0.88); backdrop-filter: blur(12px);
+      background: rgba(7, 19, 31, 0.90); backdrop-filter: blur(12px);
       border: 1px solid rgba(255,255,255,0.15); border-radius: 18px;
       padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
       box-shadow: 0 12px 30px rgba(0,0,0,0.45);
     }
     .info-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-    .temp { font-size: 25px; font-weight: 800; color: #38bdf8; letter-spacing: -0.5px; }
+    .temp-box { text-align: right; }
+    .temp { font-size: 26px; font-weight: 800; color: #38bdf8; line-height: 1; }
+    .sky { font-size: 12px; color: #cbd5e1; margin-top: 3px; font-weight: 600; }
+    .details { font-size: 12px; color: #94a3b8; margin-top: 4px; line-height: 1.4; }
     .controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
     button {
       padding: 9px 6px; border: 1px solid rgba(255,255,255,0.16);
@@ -43,9 +46,7 @@
     .timeline { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #cbd5e1; }
     .timeline input { flex: 1; accent-color: #38bdf8; }
 
-    .legend {
-      display: none; align-items: center; gap: 8px; font-size: 10px; color: #cbd5e1;
-    }
+    .legend { display: none; align-items: center; gap: 8px; font-size: 10px; color: #cbd5e1; }
     .legend.show { display: flex; }
     .legend-bar {
       flex: 1; height: 6px; border-radius: 999px;
@@ -64,10 +65,13 @@
   <div class="panel">
     <div class="info-row">
       <div>
-        <div id="loc-name" style="font-weight:700; font-size:14px;">Port de Barcelona</div>
-        <div id="weather-detail" style="font-size:12px; color:#94a3b8;">Toca el mapa para consultar</div>
+        <div id="loc-name" style="font-weight:700; font-size:15px;">Port de Barcelona</div>
+        <div class="details" id="weather-detail">Toca el mapa para consultar</div>
       </div>
-      <div class="temp" id="temp-val">--°C</div>
+      <div class="temp-box">
+        <div class="temp" id="temp-val">--°C</div>
+        <div class="sky" id="sky-val">--</div>
+      </div>
     </div>
 
     <div class="legend" id="heat-legend">
@@ -94,21 +98,21 @@
   <script>
     const AIS_PROXY_URL = "";
 
-    const map = L.map('map', { zoomControl: false, minZoom: 3, maxZoom: 18 }).setView([41.345, 2.175], 12);
+    const map = L.map('map', { zoomControl: false, minZoom: 3, maxZoom: 18 }).setView([41.345, 2.175], 11);
 
-    // Satélite real (mar, costa y puerto)
+    // Satélite real
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       attribution: 'Tiles &copy; Esri',
       maxZoom: 18
     }).addTo(map);
 
-    // Etiquetas ligeras encima para orientarte
+    // Etiquetas
     const labelsPane = map.createPane('labels');
     labelsPane.style.zIndex = 350;
     labelsPane.style.pointerEvents = 'none';
     L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
       pane: 'labels',
-      opacity: 0.7,
+      opacity: 0.72,
       maxZoom: 18
     }).addTo(map);
 
@@ -120,9 +124,26 @@
     let radarHost = "";
     let radarLayer = null;
     let playTimer = null;
-
     let heatLayer = null;
     const shipsLayer = L.layerGroup().addTo(map);
+
+    function getWeatherText(code) {
+      if (code === 0) return "☀️ Despejado";
+      if (code <= 2) return "🌤️ Poco nuboso";
+      if (code === 3) return "☁️ Nublado";
+      if (code === 45 || code === 48) return "🌫️ Niebla";
+      if (code >= 51 && code <= 57) return "🌦️ Llovizna";
+      if (code >= 61 && code <= 67) return "🌧️ Lluvia";
+      if (code >= 71 && code <= 77) return "❄️ Nieve";
+      if (code >= 80 && code <= 82) return "🌦️ Chubascos";
+      if (code >= 95) return "⛈️ Tormenta";
+      return "🌡️ Variable";
+    }
+
+    function getWindDirection(deg) {
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+      return dirs[Math.round(deg / 45) % 8];
+    }
 
     function setRadarFrame(idx) {
       if (!radarFrames.length || !document.getElementById('btn-radar').classList.contains('active')) return;
@@ -136,7 +157,9 @@
       if (radarLayer) map.removeLayer(radarLayer);
       radarLayer = L.tileLayer(`${radarHost}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`, {
         pane: 'radar',
-        opacity: 0.58
+        opacity: 0.62,
+        maxNativeZoom: 10,
+        maxZoom: 18
       }).addTo(map);
     }
 
@@ -157,21 +180,23 @@
     async function loadWeather(lat, lon, label = "Punto seleccionado") {
       document.getElementById('loc-name').textContent = label;
       document.getElementById('weather-detail').textContent = "Consultando...";
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,precipitation,wind_speed_10m&timezone=auto`;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m&timezone=auto`;
       try {
         const res = await fetch(url);
         const data = await res.json();
         const c = data.current;
+        const dir = getWindDirection(c.wind_direction_10m ?? 0);
         document.getElementById('temp-val').textContent = `${Math.round(c.temperature_2m)}°C`;
+        document.getElementById('sky-val').textContent = getWeatherText(c.weather_code);
         document.getElementById('weather-detail').textContent =
-          `Lluvia: ${c.precipitation} mm · Viento: ${c.wind_speed_10m} km/h`;
+          `Sens: ${Math.round(c.apparent_temperature)}° · Hum: ${c.relative_humidity_2m}% · Lluvia: ${c.precipitation} mm\nViento: ${c.wind_speed_10m} km/h (${dir} ${c.wind_direction_10m}°)`;
       } catch (e) {
         document.getElementById('weather-detail').textContent = "Error al cargar clima";
       }
     }
 
     async function loadHeatZones(force = false) {
-      const CACHE_KEY = 'bcn_heat_cache_v2';
+      const CACHE_KEY = 'bcn_heat_cache_v3';
       const TTL = 15 * 60 * 1000;
       const points = [
         [41.29, 2.04], [41.29, 2.14], [41.29, 2.24],
@@ -256,7 +281,6 @@
     }
 
     map.on('click', (e) => loadWeather(e.latlng.lat.toFixed(4), e.latlng.lng.toFixed(4)));
-
     document.getElementById('radar-slider').addEventListener('input', (e) => setRadarFrame(Number(e.target.value)));
 
     document.getElementById('btn-play').addEventListener('click', function() {
@@ -278,18 +302,15 @@
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition((pos) => {
         const { latitude: lat, longitude: lon } = pos.coords;
-        map.setView([lat, lon], 13);
+        map.setView([lat, lon], 12);
         loadWeather(lat.toFixed(4), lon.toFixed(4), "Mi ubicación");
       });
     });
 
     document.getElementById('btn-radar').addEventListener('click', function() {
       this.classList.toggle('active');
-      if (this.classList.contains('active')) {
-        setRadarFrame(Number(document.getElementById('radar-slider').value));
-      } else if (radarLayer) {
-        map.removeLayer(radarLayer);
-      }
+      if (this.classList.contains('active')) setRadarFrame(Number(document.getElementById('radar-slider').value));
+      else if (radarLayer) map.removeLayer(radarLayer);
     });
 
     document.getElementById('btn-heat').addEventListener('click', async function() {
