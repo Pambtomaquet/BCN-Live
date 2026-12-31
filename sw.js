@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bcn-live-v5';
+const CACHE_NAME = 'bcn-live-v7';
 const ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {
