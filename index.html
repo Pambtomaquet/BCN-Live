@@ -10,7 +10,7 @@
   <style>
     :root {
       --bg: #050b14;
-      --surface: rgba(7, 15, 28, 0.86);
+      --surface: rgba(7, 15, 28, 0.88);
       --border: rgba(148, 163, 184, 0.22);
       --text: #f8fafc;
       --muted: #94a3b8;
@@ -104,17 +104,17 @@
     }
 
     /* Botones principales con contraste y degradados */
-    .actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .actions { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
     .btn {
       position: relative;
-      padding: 11px 8px;
+      padding: 10px 4px;
       border-radius: 13px;
       border: 1px solid rgba(255, 255, 255, 0.14);
       background: linear-gradient(180deg, rgba(30, 41, 59, 0.95) 0%, rgba(15, 23, 42, 0.98) 100%);
       color: #cbd5e1;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
-      letter-spacing: 0.2px;
+      letter-spacing: 0.1px;
       cursor: pointer;
       transition: transform 0.12s ease, box-shadow 0.18s ease, border-color 0.18s ease;
     }
@@ -138,10 +138,73 @@
       background: linear-gradient(135deg, #2dd4bf 0%, #38bdf8 100%);
       box-shadow: 0 6px 18px rgba(45, 212, 191, 0.4);
     }
+    .btn[data-mode="port"].active {
+      color: #fff;
+      border-color: rgba(103, 232, 249, 0.75);
+      background: linear-gradient(135deg, #0891b2 0%, #0284c7 100%);
+      box-shadow: 0 6px 18px rgba(8, 145, 178, 0.45);
+    }
     .btn[data-mode="sync"]:active, .btn[data-mode="sync"].busy {
       color: #fff;
       border-color: rgba(196, 181, 253, 0.65);
       background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%);
+    }
+
+    /* Visor incrustado del Port de Barcelona */
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      background: rgba(2, 6, 14, 0.82);
+      backdrop-filter: blur(8px);
+      padding: 14px;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .modal.open { display: flex; }
+    .modal-card {
+      flex: 1;
+      background: #070f1c;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .modal-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      background: rgba(15, 23, 42, 0.96);
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .modal-actions { display: flex; gap: 8px; align-items: center; }
+    .modal-link, .modal-close {
+      padding: 6px 11px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: #1e293b;
+      cursor: pointer;
+    }
+    .modal-link {
+      background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+      border-color: transparent;
+    }
+    .modal iframe {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #050b14;
     }
   </style>
 </head>
@@ -180,14 +243,28 @@
       <button class="btn" data-mode="radar" id="btn-radar">Lluvia</button>
       <button class="btn" data-mode="heat" id="btn-heat">Calor</button>
       <button class="btn active" data-mode="ships" id="btn-ships">Barcos</button>
+      <button class="btn" data-mode="port" id="btn-port">Puerto</button>
       <button class="btn" data-mode="sync" id="btn-refresh">Sync</button>
+    </div>
+  </div>
+
+  <div class="modal" id="port-modal" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-bar">
+        <span>Port de Barcelona · Radar AIS</span>
+        <div class="modal-actions">
+          <a class="modal-link" id="port-external" href="https://www.vesselfinder.com/?zoom=12&lat=41.345&lon=2.175" target="_blank" rel="noopener">Abrir fuera</a>
+          <button class="modal-close" id="btn-close-port">Cerrar</button>
+        </div>
+      </div>
+      <iframe id="port-frame" title="Tráfico Port de Barcelona" loading="lazy"></iframe>
     </div>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
   <script>
-    const AIS_PROXY_URL = "";
+    const PORT_EMBED_URL = "https://www.vesselfinder.com/aismap?zoom=12&lat=41.345&lon=2.175&width=100%25&height=100%25&names=true";
 
     const map = L.map('map', { zoomControl: false, minZoom: 3, maxZoom: 18 }).setView([41.345, 2.175], 12);
 
@@ -273,7 +350,7 @@
     }
 
     async function loadHeatZones(force = false) {
-      const CACHE_KEY = 'bcn_heat_cache_v5';
+      const CACHE_KEY = 'bcn_heat_cache_v7';
       const TTL = 15 * 60 * 1000;
       const points = [
         [41.29, 2.04], [41.29, 2.14], [41.29, 2.24],
@@ -321,35 +398,40 @@
       </svg>`;
     }
 
-    function renderShips(ships) {
+    function renderDemoShips() {
+      const demo = [
+        { name: "FERRY BALEAR (Ref.)", type: "Pasajeros", lat: 41.342, lon: 2.192, speed: 14.2, heading: 135 },
+        { name: "CONTAINER BCN (Ref.)", type: "Carga", lat: 41.318, lon: 2.172, speed: 8.5, heading: 45 }
+      ];
       shipsLayer.clearLayers();
-      ships.forEach(s => {
+      demo.forEach(s => {
         const color = s.type === 'Carga' ? '#fb923c' : '#2dd4bf';
         const icon = L.divIcon({
           className: '',
-          html: `<div style="transform: rotate(${s.heading || 0}deg); filter: drop-shadow(0 2px 6px rgba(0,0,0,0.85));">${shipSvg(color)}</div>`,
+          html: `<div style="transform: rotate(${s.heading}deg); filter: drop-shadow(0 2px 6px rgba(0,0,0,0.85));">${shipSvg(color)}</div>`,
           iconSize: [26, 26],
           iconAnchor: [13, 13]
         });
         L.marker([s.lat, s.lon], { icon })
-          .bindPopup(`<b>${s.name}</b><br>${s.type || 'AIS'} · ${s.speed ?? '-'} kn · ${s.heading ?? '-'}°`)
+          .bindPopup(`<b>${s.name}</b><br>Usa <b>Puerto</b> para tráfico real`)
           .addTo(shipsLayer);
       });
     }
 
-    async function loadShips() {
-      const demo = [
-        { name: "FERRY BALEAR (Demo)", type: "Pasajeros", lat: 41.342, lon: 2.192, speed: 14.2, heading: 135 },
-        { name: "CONTAINER BCN (Demo)", type: "Carga", lat: 41.318, lon: 2.172, speed: 8.5, heading: 45 }
-      ];
-      if (!AIS_PROXY_URL) return renderShips(demo);
-      try {
-        const res = await fetch(AIS_PROXY_URL);
-        const ships = await res.json();
-        renderShips(Array.isArray(ships) && ships.length ? ships : demo);
-      } catch {
-        renderShips(demo);
-      }
+    function openPortModal() {
+      const modal = document.getElementById('port-modal');
+      const frame = document.getElementById('port-frame');
+      if (!frame.src) frame.src = PORT_EMBED_URL;
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden', 'false');
+      document.getElementById('btn-port').classList.add('active');
+    }
+
+    function closePortModal() {
+      const modal = document.getElementById('port-modal');
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden', 'true');
+      document.getElementById('btn-port').classList.remove('active');
     }
 
     map.on('click', (e) => loadWeather(e.latlng.lat.toFixed(4), e.latlng.lng.toFixed(4)));
@@ -410,9 +492,12 @@
       else map.removeLayer(shipsLayer);
     });
 
+    document.getElementById('btn-port').addEventListener('click', openPortModal);
+    document.getElementById('btn-close-port').addEventListener('click', closePortModal);
+
     document.getElementById('btn-refresh').addEventListener('click', async function() {
       this.classList.add('busy');
-      const tasks = [loadShips()];
+      const tasks = [];
       if (document.getElementById('btn-radar').classList.contains('active')) tasks.push(loadRadar());
       if (document.getElementById('btn-heat').classList.contains('active')) tasks.push(loadHeatZones(true));
       await Promise.allSettled(tasks);
@@ -424,7 +509,7 @@
     }
 
     loadWeather(41.35, 2.17, "Port de Barcelona");
-    loadShips();
+    renderDemoShips();
   </script>
 </body>
 </html>
